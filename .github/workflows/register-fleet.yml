@@ -1,0 +1,30 @@
+name: Register Fleet API domain
+on:
+  workflow_dispatch:
+    inputs:
+      client_id:
+        description: Tesla application client ID
+        required: true
+jobs:
+  register:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Register domain in EU region
+        env:
+          CLIENT_ID: ${{ inputs.client_id }}
+          CLIENT_SECRET: ${{ secrets.TESLA_CLIENT_SECRET }}
+        run: |
+          set -euo pipefail
+          TOKEN=$(curl -s -X POST https://fleet-auth.prd.vn.cloud.tesla.com/oauth2/v3/token \
+            -H 'Content-Type: application/x-www-form-urlencoded' \
+            --data-urlencode 'grant_type=client_credentials' \
+            --data-urlencode "client_id=$CLIENT_ID" \
+            --data-urlencode "client_secret=$CLIENT_SECRET" \
+            --data-urlencode 'scope=openid vehicle_device_data vehicle_location' \
+            --data-urlencode 'audience=https://fleet-api.prd.eu.vn.cloud.tesla.com' \
+            | python3 -c 'import sys,json; print(json.load(sys.stdin).get("access_token",""))')
+          if [ -z "$TOKEN" ]; then echo "No partner token received"; exit 1; fi
+          curl -s -w '\nHTTP %{http_code}\n' -X POST https://fleet-api.prd.eu.vn.cloud.tesla.com/api/1/partner_accounts \
+            -H "Authorization: Bearer $TOKEN" \
+            -H 'Content-Type: application/json' \
+            -d '{"domain":"rogercapcas.github.io"}'
